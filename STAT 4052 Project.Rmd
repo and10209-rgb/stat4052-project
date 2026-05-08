@@ -1,0 +1,62 @@
+---
+title: "STAT 4052 Project"
+author: "Kaleb Anderson"
+date: "2026-05-08"
+output: html_document
+---
+
+```{r}
+# ── Setup ──────────────────────────────────────
+library(MASS); library(glmnet); library(randomForest)
+data(Boston)
+set.seed(4052)
+
+# ── Train/test split (80/20) ───────────────────
+n <- nrow(Boston)
+train_idx <- sample(1:n, 0.8 * n)
+train <- Boston[train_idx, ]
+test  <- Boston[-train_idx, ]
+
+x_train <- model.matrix(medv ~ ., train)[, -1]
+y_train <- train$medv
+x_test  <- model.matrix(medv ~ ., test)[, -1]
+y_test  <- test$medv
+
+# ── Method 1: OLS ─────────────────────────────
+lm_fit  <- lm(medv ~ ., data = train)
+summary(lm_fit)                          # save this output
+lm_pred <- predict(lm_fit, test)
+lm_mse  <- mean((y_test - lm_pred)^2)
+lm_rmse <- sqrt(lm_mse)
+
+# ── Method 2: Lasso ───────────────────────────
+set.seed(42)
+cv_lasso   <- cv.glmnet(x_train, y_train, alpha = 1)
+plot(cv_lasso)                           # save this plot
+best_lambda <- cv_lasso$lambda.min
+lasso_coef  <- coef(cv_lasso, s = "lambda.min")
+print(lasso_coef)                        # shows zeroed coefficients
+lasso_pred  <- predict(cv_lasso, x_test, s = "lambda.min")
+lasso_mse   <- mean((y_test - lasso_pred)^2)
+lasso_rmse  <- sqrt(lasso_mse)
+
+# ── Method 3: Random Forest ───────────────────
+set.seed(42)
+rf_fit  <- randomForest(medv ~ ., data = train,
+                        importance = TRUE, ntree = 500)
+varImpPlot(rf_fit)                       # save this plot
+rf_pred <- predict(rf_fit, test)
+rf_mse  <- mean((y_test - rf_pred)^2)
+rf_rmse <- sqrt(rf_mse)
+
+# ── Comparison table ──────────────────────────
+results <- data.frame(
+  Method   = c("OLS", "Lasso", "Random Forest"),
+  Test_MSE  = round(c(lm_mse,  lasso_mse,  rf_mse),  3),
+  Test_RMSE = round(c(lm_rmse, lasso_rmse, rf_rmse), 3)
+)
+print(results)
+
+bc <- boxcox(medv ~ ., data = train)
+bc$x[which.max(bc$y)]   # if close to 0, log transform; if ~1, skip
+```
